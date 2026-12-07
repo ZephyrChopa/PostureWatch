@@ -109,6 +109,15 @@ final class Coach {
         get { defaults.object(forKey: "alarmAfter") as? Double ?? 60 }
         set { defaults.set(newValue, forKey: "alarmAfter") }
     }
+    /// Remind to take a break after this long at the desk without one. <0 = off.
+    var breakEvery: TimeInterval {
+        get { defaults.object(forKey: "breakEvery") as? Double ?? 45 * 60 }
+        set { defaults.set(newValue, forKey: "breakEvery") }
+    }
+    /// Being away (out of view, screen locked, paused) at least this long counts as a break.
+    let breakCountsAfter: TimeInterval = 2 * 60
+    /// If they ignore the break reminder, nudge again this often.
+    let breakRenotifyEvery: TimeInterval = 15 * 60
     let renotifyEvery: TimeInterval = 30
     let goodHold: TimeInterval = 3
     let absentAfter: TimeInterval = 4
@@ -141,6 +150,54 @@ final class Coach {
     private var pausedUntil: Date?
     private var pausedIndefinitely = false
     private var calibration: (start: Date, samples: [PoseSample])?
+
+    // Break tracking
+    private var sittingSince: Date?
+    private var awaySince: Date?
+    private var lastBreakNudge: Date?
+    private var breakSnoozedUntil: Date?
+
+    /// How long they've been at the desk since their last real break (nil while away).
+    var sittingFor: TimeInterval? {
+        guard awaySince == nil, let s = sittingSince else { return nil }
+        return Date().timeIntervalSince(s)
+    }
+
+    func snoozeBreak(for seconds: TimeInterval) {
+        breakSnoozedUntil = Date().addingTimeInterval(seconds)
+        Log.write("Break reminder snoozed for \(Int(seconds / 60)) min")
+    }
+
+    /// `present`: true = at the desk, false = away/locked/paused.
+    private func updateBreakTimer(present: Bool, now: Date) {
+        if present {
+            if let away = awaySince {
+                awaySince = nil
+                if now.timeIntervalSince(away) >= breakCountsAfter { sittingSince = nil }
+            }
+            if sittingSince == nil { sittingSince = now }
+        } else {
+            if awaySince == nil { awaySince = now }
+            if let away = awaySince, now.timeIntervalSince(away) >= breakCountsAfter, sittingSince != nil {
+                if lastBreakNudge != nil { notifier.clearBreakReminder() }
+                Log.write("Break taken after \(Int(away.timeIntervalSince(sittingSince!) / 60)) min of sitting")
+                sittingSince = nil
+                lastBreakNudge = nil
+                breakSnoozedUntil = nil
+            }
+            return
+        }
+
+        guard breakEvery > 0, let since = sittingSince else { return }
+        let sat = now.timeIntervalSince(since)
+        guard sat >= breakEvery else { return }
+        if let snooze = breakSnoozedUntil, now < snooze { return }
+        if let last = lastBreakNudge, now.timeIntervalSince(last) < breakRenotifyEvery, breakSnoozedUntil == nil { return }
+        breakSnoozedUntil = nil
+        lastBreakNudge = now
+        notifier.breakReminder(minutes: Int(sat / 60))
+        Log.write("Break reminder after \(Int(sat / 60)) min")
+    }
 
     init(notifier: Notifier, alarm: Alarm) {
         self.notifier = notifier
@@ -323,6 +380,9 @@ final class Coach {
             pausedUntil = nil
             lastSeen = nil
         }
+        let present = !screenLocked && !isPaused && (lastSeen.map { now.timeIntervalSince($0) < absentAfter } ?? false)
+        updateBreakTimer(present: present, now: now)
+
         if screenLocked {
             status = .locked
             return

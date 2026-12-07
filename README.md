@@ -15,6 +15,7 @@ Everything runs **on your Mac**. No frames are stored, uploaded or sent anywhere
   - Forward head / shrugging (head-to-shoulder distance)
   - Uneven shoulders
 - **Escalating reminders** — notification after a configurable time of bad posture, repeated every 30 s, then an audio alarm (chime + voice, or your own audio file) until you fix it. Snooze from the notification.
+- **Break reminders** — after 45 minutes at the desk (configurable) you get a nudge to stand up and move. Being away for 2+ minutes counts as a break and resets the timer. Snooze for 10 minutes from the notification.
 - **Live dashboard** — mirrored camera view with the detected face, body silhouette and shoulder line, every measurement vs. your calibrated posture, and a countdown to the next reminder.
 - **Camera picker** — built-in, USB webcams and Continuity Camera.
 - **Stays out of the way** — no reminders while you're away from the desk (it checks just once a second until you're back), and the camera turns off entirely while your screen is locked or asleep.
@@ -33,6 +34,8 @@ Everything runs **on your Mac**. No frames are stored, uploaded or sent anywhere
 | 5 | Feet flat on the floor, knees about 90° | Not visible to the camera |
 
 Slouched: (1) head pushed forward and down, (2) shoulders rounded and shrugged, (3) back off the backrest with the spine curled into a C, (4) looking down and leaning in toward the screen.
+
+Don't force a stiff, perfect posture all day — upright but relaxed is the goal, and leaning back slightly into the backrest is fine. Moving often matters more than holding any single position, which is why PostureWatch also reminds you to take breaks. (This is general information, not medical advice.)
 
 ## How it works
 

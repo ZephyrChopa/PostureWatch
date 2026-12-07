@@ -6,6 +6,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     private let center = UNUserNotificationCenter.current()
     private(set) var authorized = false
     private let nagID = "posture-nag"
+    private let breakID = "break-reminder"
+    var onBreakSnooze: (() -> Void)?
 
     /// Re-reads the permission (the user may have changed it in System Settings).
     func refreshAuthorization() {
@@ -19,7 +21,9 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         center.delegate = self
         let snooze = UNNotificationAction(identifier: "SNOOZE", title: "Snooze 15 min", options: [])
         let category = UNNotificationCategory(identifier: "POSTURE", actions: [snooze], intentIdentifiers: [], options: [])
-        center.setNotificationCategories([category])
+        let breakSnooze = UNNotificationAction(identifier: "SNOOZE_BREAK", title: "Remind me in 10 min", options: [])
+        let breakCategory = UNNotificationCategory(identifier: "BREAK", actions: [breakSnooze], intentIdentifiers: [], options: [])
+        center.setNotificationCategories([category, breakCategory])
         center.requestAuthorization(options: [.alert, .sound]) { granted, error in
             DispatchQueue.main.async { self.authorized = granted }
             Log.write("Notifications authorized: \(granted) \(error.map { "\($0)" } ?? "")")
@@ -36,6 +40,22 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         var body = issues.map(\.rawValue).joined(separator: " · ")
         if let first = issues.first { body += "\n" + first.tip }
         post(id: nagID, title: title, body: body, category: "POSTURE")
+    }
+
+    func breakReminder(minutes: Int) {
+        let ideas = [
+            "Stand up, walk around and get some water.",
+            "Stand up and stretch: reach overhead, open up your chest.",
+            "Take a short walk and look at something far away to rest your eyes.",
+            "Stand up, roll your shoulders and do a few chin tucks.",
+        ]
+        post(id: breakID, title: "Time for a break",
+             body: "You've been sitting for \(minutes) min. \(ideas.randomElement()!) A couple of minutes is enough.",
+             category: "BREAK")
+    }
+
+    func clearBreakReminder() {
+        center.removeDeliveredNotifications(withIdentifiers: [breakID])
     }
 
     func info(title: String, body: String) {
@@ -83,6 +103,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
                                 withCompletionHandler completionHandler: @escaping () -> Void) {
         if response.actionIdentifier == "SNOOZE" {
             DispatchQueue.main.async { self.onSnooze?() }
+        } else if response.actionIdentifier == "SNOOZE_BREAK" {
+            DispatchQueue.main.async { self.onBreakSnooze?() }
         }
         completionHandler()
     }

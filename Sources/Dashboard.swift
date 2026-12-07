@@ -17,6 +17,8 @@ final class DashboardState: ObservableObject {
     @Published var sensitivity: Sensitivity = .normal
     @Published var fps: Double = 0
     @Published var shoulderRate: Double = 0
+    @Published var sittingFor: TimeInterval?
+    @Published var breakEvery: TimeInterval = 45 * 60
     @Published var notificationsAllowed = true
     @Published var cameraReady = false
     @Published var cameras: [CameraOption] = []
@@ -377,6 +379,29 @@ struct DashboardView: View {
                      (e.alarmAfter >= 0 ? ", alarm \(Int(e.alarmAfter))s after that if you ignore it." : "."))
                     .font(.caption).foregroundStyle(.secondary)
             }
+            Divider()
+            breakRow
+        }
+    }
+
+    @ViewBuilder private var breakRow: some View {
+        if let sat = state.sittingFor {
+            let mins = Int(sat / 60)
+            if state.breakEvery > 0 {
+                let due = sat >= state.breakEvery
+                Row(icon: due ? "figure.walk" : "chair",
+                    text: due ? "Sitting for \(mins) min — time for a break"
+                              : "Sitting for \(mins) min · break in \(Int(((state.breakEvery - sat) / 60).rounded(.up))) min",
+                    color: due ? .orange : .secondary)
+                ProgressView(value: min(sat / state.breakEvery, 1))
+                    .tint(due ? .orange : .accentColor)
+            } else {
+                Row(icon: "chair", text: "Sitting for \(mins) min (break reminders off)")
+            }
+            Text("Being away for 2+ minutes counts as a break.")
+                .font(.caption).foregroundStyle(.secondary)
+        } else {
+            Row(icon: "figure.walk", text: "Away — break timer resets after 2 min")
         }
     }
 

@@ -68,6 +68,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         notifier.setup()
         notifier.onSnooze = { [weak self] in self?.coach.pause(for: 15 * 60) }
+        notifier.onBreakSnooze = { [weak self] in self?.coach.snoozeBreak(for: 10 * 60) }
 
         coach.onStatusChange = { [weak self] in self?.statusChanged($0) }
         coach.onUpdate = { [weak self] in self?.refreshDashboard() }
@@ -217,6 +218,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         state.sensitivity = coach.sensitivity
         state.fps = Double(frameTimes.filter { now.timeIntervalSince($0) <= 2 }.count) / 2
         state.shoulderRate = coach.shoulderRate
+        state.sittingFor = coach.sittingFor
+        state.breakEvery = coach.breakEvery
         state.notificationsAllowed = notifier.authorized
         state.cameraReady = coach.cameraReady
     }
@@ -318,6 +321,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if case .bad(let issues, _) = status {
             for issue in issues { menu.add("   • \(issue.rawValue)", enabled: false) }
         }
+        if let sat = coach.sittingFor {
+            var line = "Sitting for \(Int(sat / 60)) min"
+            if coach.breakEvery > 0 { line += " · break at \(Int(coach.breakEvery / 60)) min" }
+            menu.add(line, enabled: false)
+        }
         menu.addItem(.separator())
 
         menu.add("Open Dashboard…") { [weak self] in self?.showDashboard() }
@@ -357,6 +365,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let alarmMenu = menu.submenu("Play Alarm If Ignored For")
         for (secs, title) in [(30.0, "30 seconds"), (60, "1 minute"), (120, "2 minutes"), (300, "5 minutes"), (-1, "Never")] {
             alarmMenu.add(title, checked: coach.alarmAfter == secs) { [weak self] in self?.coach.alarmAfter = secs }
+        }
+
+        let breaks = menu.submenu("Break Reminder Every")
+        let breakOptions: [(TimeInterval, String)] = [
+            (1800, "30 minutes"), (2700, "45 minutes"), (3600, "1 hour"), (5400, "90 minutes"), (-1, "Off"),
+        ]
+        for (secs, title) in breakOptions {
+            breaks.add(title, checked: coach.breakEvery == secs) { [weak self] in self?.coach.breakEvery = secs }
         }
 
         let sound = menu.submenu("Alarm Sound")
