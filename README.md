@@ -1,0 +1,98 @@
+# PostureWatch
+
+A small macOS menu bar app that watches your posture through your webcam and nags you when you slouch:
+first with a notification, then — if you keep ignoring it — with a chime and a spoken reminder until you sit up straight.
+
+Everything runs **on your Mac**. No frames are stored, uploaded or sent anywhere.
+
+## Features
+
+- **Calibrates to you** — sit up straight once, and PostureWatch measures everything relative to that.
+- **Neck and shoulder tracking**
+  - Head dropping / slumping down in your chair
+  - Leaning toward the screen
+  - Neck bent down (looking at your phone) or tilted to the side
+  - Forward head / shrugging (head-to-shoulder distance)
+  - Uneven shoulders
+- **Escalating reminders** — notification after a configurable time of bad posture, repeated every 30 s, then an audio alarm (chime + voice, or your own audio file) until you fix it. Snooze from the notification.
+- **Live dashboard** — mirrored camera view with the detected face, body silhouette and shoulder line, every measurement vs. your calibrated posture, and a countdown to the next reminder.
+- **Camera picker** — built-in, USB webcams and Continuity Camera.
+- Pause (camera turns off), sensitivity levels, launch at login.
+
+## How it works
+
+PostureWatch uses Apple's on-device [Vision](https://developer.apple.com/documentation/vision) machine-learning models, running on the Neural Engine at ~3 frames per second:
+
+| What | Vision request | Used for |
+|---|---|---|
+| Face | `VNDetectFaceRectanglesRequest` | head height, distance to screen, roll and pitch |
+| Body outline | `VNGeneratePersonSegmentationRequest` | shoulder line — scanned from the silhouette next to your face |
+| Body pose | `VNDetectHumanBodyPoseRequest` | overlay and a smoother head-tilt estimate |
+
+The posture logic itself is plain, readable rules: each measurement is compared to your calibrated baseline,
+and anything past its threshold (scaled by the sensitivity setting) counts as bad posture.
+See [`Sources/Coach.swift`](Sources/Coach.swift) — `computeMetrics` holds all thresholds.
+
+## Requirements
+
+- macOS 14 Sonoma or later
+- A webcam
+- To build: Xcode or the Xcode Command Line Tools (`xcode-select --install`)
+
+## Install
+
+### Build from source (recommended)
+
+```bash
+git clone https://github.com/ZephyrChopa/PostureWatch.git
+cd PostureWatch
+./build.sh install
+```
+
+This builds `PostureWatch.app`, copies it to `~/Applications` and launches it. Allow camera (and notification) access when asked, then press **Calibrate** while sitting up straight.
+
+### Prebuilt download
+
+Tagged versions have a zipped app on the [Releases](https://github.com/ZephyrChopa/PostureWatch/releases) page. It's not notarized by Apple, so the first time, right-click the app → **Open**, or run:
+
+```bash
+xattr -dr com.apple.quarantine /path/to/PostureWatch.app
+```
+
+## Usage
+
+- The menu bar icon shows your state: standing figure = good, orange/red = bad posture, moon = nobody in view, pause = paused.
+- **Open Dashboard…** to see what the camera sees. **Recalibrate** whenever you change your desk or camera setup.
+- Menu bar settings: camera, sensitivity, how long until the notification, how long until the alarm, alarm sound, launch at login.
+- Log for troubleshooting: `~/Library/Logs/PostureWatch.log` (menu → Open Log).
+
+**Tips**
+- Both shoulders should be in view with a bit of background above them. If shoulders aren't detected, tilt the camera down slightly or sit a bit further back.
+- macOS may ask for camera permission again after you rebuild the app (ad-hoc signed builds get a new signature).
+
+## Project layout
+
+```
+Sources/
+  main.swift          App delegate, menu bar, wiring
+  Camera.swift        AVFoundation capture + camera selection
+  PoseAnalyzer.swift  Vision requests → face / shoulder measurements
+  Coach.swift         Calibration, thresholds, escalation logic
+  Notifier.swift      Notifications (with AppleScript fallback)
+  Alarm.swift         Audio alarm (chime + speech, or custom file)
+  Dashboard.swift     SwiftUI dashboard window
+  Log.swift           Tiny file logger
+build.sh              Compiles with swiftc, bundles, signs ad-hoc
+make_icon.swift       Draws the app icon
+```
+
+No Xcode project or dependencies — just `swiftc`.
+
+## Contributing
+
+Issues and pull requests are welcome — especially threshold tuning, better shoulder detection, and localization.
+Please keep it dependency-free and fully on-device.
+
+## License
+
+[MIT](LICENSE)

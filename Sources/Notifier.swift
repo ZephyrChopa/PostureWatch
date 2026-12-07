@@ -1,0 +1,89 @@
+import AppKit
+import UserNotifications
+
+final class Notifier: NSObject, UNUserNotificationCenterDelegate {
+    var onSnooze: (() -> Void)?
+    private let center = UNUserNotificationCenter.current()
+    private(set) var authorized = false
+    private let nagID = "posture-nag"
+
+    /// Re-reads the permission (the user may have changed it in System Settings).
+    func refreshAuthorization() {
+        center.getNotificationSettings { settings in
+            let ok = settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional
+            DispatchQueue.main.async { self.authorized = ok }
+        }
+    }
+
+    func setup() {
+        center.delegate = self
+        let snooze = UNNotificationAction(identifier: "SNOOZE", title: "Snooze 15 min", options: [])
+        let category = UNNotificationCategory(identifier: "POSTURE", actions: [snooze], intentIdentifiers: [], options: [])
+        center.setNotificationCategories([category])
+        center.requestAuthorization(options: [.alert, .sound]) { granted, error in
+            DispatchQueue.main.async { self.authorized = granted }
+            Log.write("Notifications authorized: \(granted) \(error.map { "\($0)" } ?? "")")
+        }
+    }
+
+    func nag(_ issues: [Issue], level: Int) {
+        let title: String
+        switch level {
+        case 1: title = "Check your posture"
+        case 2: title = "Still slouching 👀"
+        default: title = "Seriously — sit up straight!"
+        }
+        var body = issues.map(\.rawValue).joined(separator: " · ")
+        if let first = issues.first { body += "\n" + first.tip }
+        post(id: nagID, title: title, body: body, category: "POSTURE")
+    }
+
+    func info(title: String, body: String) {
+        post(id: UUID().uuidString, title: title, body: body, category: nil)
+    }
+
+    func clearNags() {
+        center.removeDeliveredNotifications(withIdentifiers: [nagID])
+    }
+
+    private func post(id: String, title: String, body: String, category: String?) {
+        guard authorized else {
+            fallback(title: title, body: body)
+            return
+        }
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = .default
+        if let category { content.categoryIdentifier = category }
+        // Same id for nags → each new one replaces the previous instead of piling up.
+        center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil)) { error in
+            if let error { Log.write("Notification error: \(error)") }
+        }
+    }
+
+    /// Used if the user denied notification permission for the app: AppleScript notifications still show up.
+    private func fallback(title: String, body: String) {
+        func esc(_ s: String) -> String {
+            s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+        }
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+        p.arguments = ["-e", "display notification \"\(esc(body))\" with title \"\(esc(title))\" sound name \"Funk\""]
+        try? p.run()
+    }
+
+    // Show banners even when the app is "active".
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler([.banner, .sound])
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler completionHandler: @escaping () -> Void) {
+        if response.actionIdentifier == "SNOOZE" {
+            DispatchQueue.main.async { self.onSnooze?() }
+        }
+        completionHandler()
+    }
+}
