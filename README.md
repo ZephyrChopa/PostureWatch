@@ -17,6 +17,7 @@ Everything runs **on your Mac**. No frames are stored, uploaded or sent anywhere
 - **Escalating reminders** — notification after a configurable time of bad posture, repeated every 30 s, then an audio alarm (chime + voice, or your own audio file) until you fix it. Snooze from the notification.
 - **Live dashboard** — mirrored camera view with the detected face, body silhouette and shoulder line, every measurement vs. your calibrated posture, and a countdown to the next reminder.
 - **Camera picker** — built-in, USB webcams and Continuity Camera.
+- **Stays out of the way** — no reminders while you're away from the desk (it checks just once a second until you're back), and the camera turns off entirely while your screen is locked or asleep.
 - Pause (camera turns off), sensitivity levels, launch at login.
 
 ## What good posture looks like

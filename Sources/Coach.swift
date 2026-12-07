@@ -64,6 +64,7 @@ enum CoachStatus: Equatable {
     case uncalibrated
     case calibrating(String)
     case paused(until: Date?)
+    case locked
     case absent
     case good
     case bad([Issue], alerting: Bool)
@@ -154,6 +155,21 @@ final class Coach {
     }
     var isCalibrating: Bool { calibration != nil }
 
+    /// Set while the screen is locked or asleep. Separate from the user's own pause, so unlocking
+    /// never overrides a pause they chose.
+    var screenLocked = false {
+        didSet {
+            guard screenLocked != oldValue else { return }
+            if screenLocked { calibration = nil }
+            resetEpisode()
+            smoothed = nil
+            metrics = []
+            lastSeen = nil
+            Log.write(screenLocked ? "Screen locked — watching paused" : "Screen unlocked — watching resumed")
+            tick()
+        }
+    }
+
     var escalation: EscalationInfo {
         let now = Date()
         var e = EscalationInfo(nagAfter: nagAfter, nagCount: nagCount, alarmAfter: alarmAfter, alarmPlaying: alarm.isPlaying)
@@ -223,7 +239,7 @@ final class Coach {
         lastAnalysis = analysis
         defer { onUpdate?() }
         let now = Date()
-        guard let original = analysis.sample else { return }
+        guard !screenLocked, let original = analysis.sample else { return }
         lastSeen = now
 
         // Body-pose only finds shoulders in some frames at webcam distance: remember them for a few seconds.
@@ -306,6 +322,10 @@ final class Coach {
         if let until = pausedUntil, now >= until {
             pausedUntil = nil
             lastSeen = nil
+        }
+        if screenLocked {
+            status = .locked
+            return
         }
         if isPaused {
             resetEpisode()

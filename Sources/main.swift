@@ -77,6 +77,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             DispatchQueue.main.async { self.frameAnalysed(analysis) }
         }
 
+        observeScreenLock()
+
         let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.coach.tick() }
         RunLoop.main.add(timer, forMode: .common)
         ticker = timer
@@ -129,11 +131,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func statusChanged(_ status: CoachStatus) {
         updateIcon(status)
-        // Turn the camera (and its green light) off while paused.
-        if case .paused = status {
+        switch status {
+        case .paused, .locked:
+            // Camera (and its green light) fully off.
             camera.stop()
-        } else if coach.cameraReady {
-            camera.start()
+        case .absent:
+            // Nobody there: look about once a second, just enough to notice when they're back.
+            camera.interval = 1.0
+            if coach.cameraReady { camera.start() }
+        default:
+            camera.interval = 0.33
+            if coach.cameraReady { camera.start() }
+        }
+    }
+
+    /// Pause while the screen is locked, asleep, or another user is active; resume afterwards.
+    private func observeScreenLock() {
+        let distributed = DistributedNotificationCenter.default()
+        distributed.addObserver(forName: .init("com.apple.screenIsLocked"), object: nil, queue: .main) { [weak self] _ in
+            self?.coach.screenLocked = true
+        }
+        distributed.addObserver(forName: .init("com.apple.screenIsUnlocked"), object: nil, queue: .main) { [weak self] _ in
+            self?.coach.screenLocked = false
+        }
+        let workspace = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.screensDidSleepNotification, NSWorkspace.sessionDidResignActiveNotification] {
+            workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                self?.coach.screenLocked = true
+            }
+        }
+        // Waking the display doesn't mean unlocked (the lock screen may be up), so only the
+        // explicit unlock notification and switching back to this user resume watching.
+        workspace.addObserver(forName: NSWorkspace.sessionDidBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.coach.screenLocked = false
         }
     }
 
@@ -245,6 +275,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .cameraError: symbol = "video.slash"; color = .systemOrange
         case .uncalibrated, .calibrating: symbol = "scope"
         case .paused: symbol = "pause.circle"
+        case .locked: symbol = "lock"
         case .absent: symbol = "moon.zzz"
         case .good: symbol = "figure.stand"
         case .bad(_, let alerting): symbol = "figure.fall"; color = alerting ? .systemRed : .systemOrange
@@ -271,7 +302,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .paused(let until):
             guard let until else { return "Paused" }
             return "Paused until \(until.formatted(date: .omitted, time: .shortened))"
-        case .absent: return "Nobody in view"
+        case .locked: return "Screen locked — camera off"
+        case .absent: return "Nobody in view — checking once a second"
         case .good: return "Posture looks good ✓"
         case .bad: return "Posture needs fixing"
         }

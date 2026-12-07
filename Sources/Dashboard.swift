@@ -247,6 +247,7 @@ struct DashboardView: View {
         case .uncalibrated: return ("scope", "Not calibrated", .blue)
         case .calibrating: return ("scope", "Calibrating…", .blue)
         case .paused: return ("pause.circle.fill", "Paused", .gray)
+        case .locked: return ("lock.fill", "Screen locked — camera off", .gray)
         case .absent: return ("moon.zzz.fill", "Nobody in view", .gray)
         case .good, .bad:
             return state.issues.isEmpty
