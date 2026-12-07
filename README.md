@@ -19,6 +19,20 @@ Everything runs **on your Mac**. No frames are stored, uploaded or sent anywhere
 - **Camera picker** — built-in, USB webcams and Continuity Camera.
 - Pause (camera turns off), sensitivity levels, launch at login.
 
+## What good posture looks like
+
+<p align="center"><img src="docs/posture.svg" alt="Correct vs. slouched sitting posture, side view" width="900"></p>
+
+| # | Correct | What PostureWatch measures |
+|---|---|---|
+| 1 | Top of the screen at or slightly below eye level, about an arm's length away | Head nod, distance to screen |
+| 2 | Ears stacked over shoulders over hips | Neck length, head height |
+| 3 | Back against the backrest, lower back supported | Shoulder height |
+| 4 | Shoulders relaxed and level, elbows about 90° close to the body | Shoulders level |
+| 5 | Feet flat on the floor, knees about 90° | Not visible to the camera |
+
+Slouched: (1) head pushed forward and down, (2) shoulders rounded and shrugged, (3) back off the backrest with the spine curled into a C, (4) looking down and leaning in toward the screen.
+
 ## How it works
 
 PostureWatch uses Apple's on-device [Vision](https://developer.apple.com/documentation/vision) machine-learning models, running on the Neural Engine at ~3 frames per second:
