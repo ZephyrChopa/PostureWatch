@@ -65,6 +65,7 @@ enum CoachStatus: Equatable {
     case calibrating(String)
     case paused(until: Date?)
     case locked
+    case stretching
     case absent
     case good
     case bad([Issue], alerting: Bool)
@@ -163,6 +164,16 @@ final class Coach {
         return Date().timeIntervalSince(s)
     }
 
+    /// Finishing the stretch routine counts as a break, however long it took.
+    func breakTaken(reason: String) {
+        if lastBreakNudge != nil { notifier.clearBreakReminder() }
+        if let s = sittingSince { Log.write("Break taken (\(reason)) after \(Int(Date().timeIntervalSince(s) / 60)) min of sitting") }
+        sittingSince = nil
+        awaySince = nil
+        lastBreakNudge = nil
+        breakSnoozedUntil = nil
+    }
+
     func snoozeBreak(for seconds: TimeInterval) {
         breakSnoozedUntil = Date().addingTimeInterval(seconds)
         Log.write("Break reminder snoozed for \(Int(seconds / 60)) min")
@@ -211,6 +222,21 @@ final class Coach {
         pausedIndefinitely || (pausedUntil.map { $0 > Date() } ?? false)
     }
     var isCalibrating: Bool { calibration != nil }
+
+    /// Set while the stretch routine is open: no posture checks (stretches look like bad posture),
+    /// camera off, and the time counts as being away from the desk.
+    var stretching = false {
+        didSet {
+            guard stretching != oldValue else { return }
+            if stretching { calibration = nil }
+            resetEpisode()
+            smoothed = nil
+            metrics = []
+            lastSeen = nil
+            Log.write(stretching ? "Stretch routine started" : "Stretch routine ended")
+            tick()
+        }
+    }
 
     /// Set while the screen is locked or asleep. Separate from the user's own pause, so unlocking
     /// never overrides a pause they chose.
@@ -296,7 +322,7 @@ final class Coach {
         lastAnalysis = analysis
         defer { onUpdate?() }
         let now = Date()
-        guard !screenLocked, let original = analysis.sample else { return }
+        guard !screenLocked, !stretching, let original = analysis.sample else { return }
         lastSeen = now
 
         // Body-pose only finds shoulders in some frames at webcam distance: remember them for a few seconds.
@@ -392,11 +418,15 @@ final class Coach {
             pausedUntil = nil
             lastSeen = nil
         }
-        let present = !screenLocked && !isPaused && (lastSeen.map { now.timeIntervalSince($0) < absentAfter } ?? false)
+        let present = !screenLocked && !isPaused && !stretching && (lastSeen.map { now.timeIntervalSince($0) < absentAfter } ?? false)
         updateBreakTimer(present: present, now: now)
 
         if screenLocked {
             status = .locked
+            return
+        }
+        if stretching {
+            status = .stretching
             return
         }
         if isPaused {

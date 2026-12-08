@@ -50,6 +50,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private lazy var coach = Coach(notifier: notifier, alarm: alarm)
     private let state = DashboardState()
     private var dashboard: DashboardWindowController?
+    private var stretchWindow: StretchWindowController?
+    private let stretches = StretchSettings.shared
     private var ticker: Timer?
     private var frameTimes: [Date] = []
     private var stats = (frames: 0, faces: 0, shoulders: 0, since: Date())
@@ -69,6 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         notifier.setup()
         notifier.onSnooze = { [weak self] in self?.coach.pause(for: 15 * 60) }
         notifier.onBreakSnooze = { [weak self] in self?.coach.snoozeBreak(for: 10 * 60) }
+        notifier.onStartStretches = { [weak self] in self?.startStretches() }
 
         coach.onStatusChange = { [weak self] in self?.statusChanged($0) }
         coach.onUpdate = { [weak self] in self?.refreshDashboard() }
@@ -133,7 +136,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func statusChanged(_ status: CoachStatus) {
         updateIcon(status)
         switch status {
-        case .paused, .locked:
+        case .paused, .locked, .stretching:
             // Camera (and its green light) fully off.
             camera.stop()
         case .absent:
@@ -168,6 +171,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    // MARK: Stretches
+
+    private func startStretches() {
+        if let w = stretchWindow {
+            w.window?.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            return
+        }
+        let session = StretchSession(steps: stretches.steps, chime: stretches.chime)
+        session.onFinish = { [weak self] countsAsBreak in
+            guard let self else { return }
+            if countsAsBreak { self.coach.breakTaken(reason: "stretch routine") }
+            self.coach.stretching = false
+        }
+        let controller = StretchWindowController(session: session)
+        controller.onClose = { [weak self] in self?.stretchWindow = nil }
+        stretchWindow = controller
+        coach.stretching = true
+        controller.show()
+    }
+
     // MARK: Dashboard
 
     private func showDashboard() {
@@ -182,6 +206,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 selectCamera: { [weak self] id in self?.selectCamera(id: id) },
                 testAlarm: { [weak self] in self?.alarm.test() },
                 stopAlarm: { [weak self] in self?.alarm.stop(); self?.refreshDashboard() },
+                startStretches: { [weak self] in self?.startStretches() },
+                setStretchesEnabled: { [weak self] in self?.stretches.enabled = $0; self?.refreshDashboard() },
                 openNotificationSettings: {
                     let id = Bundle.main.bundleIdentifier ?? ""
                     if let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=\(id)") {
@@ -220,6 +246,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         state.shoulderRate = coach.shoulderRate
         state.sittingFor = coach.sittingFor
         state.breakEvery = coach.breakEvery
+        state.stretchesEnabled = stretches.enabled
+        state.stretchMinutes = stretches.totalMinutes
         state.notificationsAllowed = notifier.authorized
         state.cameraReady = coach.cameraReady
     }
@@ -279,6 +307,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .uncalibrated, .calibrating: symbol = "scope"
         case .paused: symbol = "pause.circle"
         case .locked: symbol = "lock"
+        case .stretching: symbol = "figure.cooldown"
         case .absent: symbol = "moon.zzz"
         case .good: symbol = "figure.stand"
         case .bad(_, let alerting): symbol = "figure.fall"; color = alerting ? .systemRed : .systemOrange
@@ -306,6 +335,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let until else { return "Paused" }
             return "Paused until \(until.formatted(date: .omitted, time: .shortened))"
         case .locked: return "Screen locked — camera off"
+        case .stretching: return "Stretch break — posture checks paused"
         case .absent: return "Nobody in view — checking once a second"
         case .good: return "Posture looks good ✓"
         case .bad: return "Posture needs fixing"
@@ -329,6 +359,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
 
         menu.add("Open Dashboard…") { [weak self] in self?.showDashboard() }
+        if stretches.enabled {
+            menu.add("Start Stretch Break (\(stretches.totalMinutes) min)…") { [weak self] in self?.startStretches() }
+        }
         menu.add(coach.baseline == nil ? "Calibrate…" : "Recalibrate (sit up straight first)",
                  enabled: coach.cameraReady && !coach.isCalibrating) { [weak self] in
             self?.showDashboard()
@@ -373,6 +406,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         ]
         for (secs, title) in breakOptions {
             breaks.add(title, checked: coach.breakEvery == secs) { [weak self] in self?.coach.breakEvery = secs }
+        }
+
+        let stretchMenu = menu.submenu("Stretch Routine")
+        stretchMenu.add("Offer Stretches", checked: stretches.enabled) { [weak self] in
+            guard let self else { return }
+            self.stretches.enabled.toggle()
+        }
+        if stretches.enabled {
+            stretchMenu.add("Start Now (\(stretches.totalMinutes) min)") { [weak self] in self?.startStretches() }
+            stretchMenu.addItem(.separator())
+            let hold = stretchMenu.submenu("Hold Each Stretch")
+            for secs in [20.0, 30, 45, 60] {
+                hold.add("\(Int(secs)) seconds", checked: stretches.hold == secs) { [weak self] in self?.stretches.hold = secs }
+            }
+            stretchMenu.add("Chime Between Stretches", checked: stretches.chime) { [weak self] in
+                guard let self else { return }
+                self.stretches.chime.toggle()
+            }
+            stretchMenu.addItem(.separator())
+            stretchMenu.add("Include:", enabled: false)
+            let onlyOne = stretches.selected.count <= 1
+            for s in StretchCatalog.all {
+                let on = stretches.isIncluded(s)
+                stretchMenu.add("\(s.name)  (\(s.area)\(s.sided ? ", both sides" : ""))", checked: on,
+                                enabled: !(on && onlyOne)) { [weak self] in
+                    self?.stretches.setIncluded(s, !on)
+                }
+            }
         }
 
         let sound = menu.submenu("Alarm Sound")

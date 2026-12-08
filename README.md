@@ -16,6 +16,7 @@ Everything runs **on your Mac**. No frames are stored, uploaded or sent anywhere
   - Uneven shoulders
 - **Escalating reminders** — notification after a configurable time of bad posture, repeated every 30 s, then an audio alarm (chime + voice, or your own audio file) until you fix it. Snooze from the notification.
 - **Break reminders** — after 45 minutes at the desk (configurable) you get a nudge to stand up and move. Being away for 2+ minutes counts as a break and resets the timer. Snooze for 10 minutes from the notification.
+- **Guided stretch routine** — click the break notification (or menu → Start Stretch Break) for a timed routine of desk-friendly stretches for neck, shoulders, upper back, wrists, hips and eyes. A countdown for each stretch, a chime between them, pause/skip controls, and posture checks pause while you stretch. Choose which stretches to include and how long to hold each, or turn the routine off entirely.
 - **Live dashboard** — mirrored camera view with the detected face, body silhouette and shoulder line, every measurement vs. your calibrated posture, and a countdown to the next reminder.
 - **Camera picker** — built-in, USB webcams and Continuity Camera.
 - **Stays out of the way** — no reminders while you're away from the desk (it checks just once a second until you're back), and the camera turns off entirely while your screen is locked or asleep.
@@ -81,7 +82,7 @@ xattr -dr com.apple.quarantine /path/to/PostureWatch.app
 
 - The menu bar icon shows your state: standing figure = good, orange/red = bad posture, moon = nobody in view, pause = paused.
 - **Open Dashboard…** to see what the camera sees. **Recalibrate** whenever you change your desk or camera setup.
-- Menu bar settings: camera, sensitivity, how long until the notification, how long until the alarm, alarm sound, launch at login.
+- Menu bar settings: camera, sensitivity, how long until the notification, how long until the alarm, break interval, stretch routine (on/off, hold time, which stretches, chime), alarm sound, launch at login.
 - Log for troubleshooting: `~/Library/Logs/PostureWatch.log` (menu → Open Log).
 
 **Tips**
@@ -99,6 +100,7 @@ Sources/
   Notifier.swift      Notifications (with AppleScript fallback)
   Alarm.swift         Audio alarm (chime + speech, or custom file)
   Dashboard.swift     SwiftUI dashboard window
+  Stretches.swift     Stretch catalogue, settings and the timed routine window
   Log.swift           Tiny file logger
 build.sh              Compiles with swiftc, bundles, signs ad-hoc
 make_icon.swift       Draws the app icon

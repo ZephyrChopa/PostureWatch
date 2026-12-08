@@ -19,6 +19,8 @@ final class DashboardState: ObservableObject {
     @Published var shoulderRate: Double = 0
     @Published var sittingFor: TimeInterval?
     @Published var breakEvery: TimeInterval = 45 * 60
+    @Published var stretchesEnabled = true
+    @Published var stretchMinutes = 5
     @Published var notificationsAllowed = true
     @Published var cameraReady = false
     @Published var cameras: [CameraOption] = []
@@ -37,6 +39,8 @@ struct DashboardActions {
     var selectCamera: (String) -> Void
     var testAlarm: () -> Void
     var stopAlarm: () -> Void
+    var startStretches: () -> Void
+    var setStretchesEnabled: (Bool) -> Void
     var openNotificationSettings: () -> Void
 }
 
@@ -74,7 +78,7 @@ final class DashboardWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
-        NSApp.setActivationPolicy(.accessory)
+        AppWindows.windowClosing(window)
         onVisibilityChange?(false)
     }
 }
@@ -250,6 +254,7 @@ struct DashboardView: View {
         case .calibrating: return ("scope", "Calibrating…", .blue)
         case .paused: return ("pause.circle.fill", "Paused", .gray)
         case .locked: return ("lock.fill", "Screen locked — camera off", .gray)
+        case .stretching: return ("figure.cooldown", "Stretch break — checks paused", .blue)
         case .absent: return ("moon.zzz.fill", "Nobody in view", .gray)
         case .good, .bad:
             return state.issues.isEmpty
@@ -403,6 +408,13 @@ struct DashboardView: View {
         } else {
             Row(icon: "figure.walk", text: "Away — break timer resets after 2 min")
         }
+        if state.stretchesEnabled {
+            Button {
+                actions.startStretches()
+            } label: {
+                Label("Start stretch break (\(state.stretchMinutes) min)", systemImage: "figure.cooldown")
+            }
+        }
     }
 
     private var detectionSection: some View {
@@ -454,6 +466,10 @@ struct DashboardView: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
+            Toggle("Offer a stretch routine with breaks", isOn: Binding(
+                get: { state.stretchesEnabled },
+                set: actions.setStretchesEnabled
+            ))
             HStack {
                 Button(state.paused ? "Resume" : "Pause 15 min", action: actions.togglePause)
                 Button("Test alarm", action: actions.testAlarm)
@@ -463,7 +479,7 @@ struct DashboardView: View {
                     .font(.caption).foregroundStyle(.orange)
                 Button("Open Notification Settings", action: actions.openNotificationSettings)
             }
-            Text("Timers and alarm sound are in the menu bar icon.")
+            Text("Timers, alarm sound and which stretches to include are in the menu bar icon.")
                 .font(.caption2).foregroundStyle(.secondary)
         }
     }

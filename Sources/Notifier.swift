@@ -8,6 +8,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     private let nagID = "posture-nag"
     private let breakID = "break-reminder"
     var onBreakSnooze: (() -> Void)?
+    var onStartStretches: (() -> Void)?
 
     /// Re-reads the permission (the user may have changed it in System Settings).
     func refreshAuthorization() {
@@ -23,7 +24,10 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         let category = UNNotificationCategory(identifier: "POSTURE", actions: [snooze], intentIdentifiers: [], options: [])
         let breakSnooze = UNNotificationAction(identifier: "SNOOZE_BREAK", title: "Remind me in 10 min", options: [])
         let breakCategory = UNNotificationCategory(identifier: "BREAK", actions: [breakSnooze], intentIdentifiers: [], options: [])
-        center.setNotificationCategories([category, breakCategory])
+        let stretch = UNNotificationAction(identifier: "START_STRETCH", title: "Start stretches", options: [.foreground])
+        let stretchCategory = UNNotificationCategory(identifier: "BREAK_STRETCH", actions: [stretch, breakSnooze],
+                                                     intentIdentifiers: [], options: [])
+        center.setNotificationCategories([category, breakCategory, stretchCategory])
         center.requestAuthorization(options: [.alert, .sound]) { granted, error in
             DispatchQueue.main.async { self.authorized = granted }
             Log.write("Notifications authorized: \(granted) \(error.map { "\($0)" } ?? "")")
@@ -49,9 +53,17 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
             "Take a short walk and look at something far away to rest your eyes.",
             "Stand up, roll your shoulders and do a few chin tucks.",
         ]
-        post(id: breakID, title: "Time for a break",
-             body: "You've been sitting for \(minutes) min. \(ideas.randomElement()!) A couple of minutes is enough.",
-             category: "BREAK")
+        let stretches = StretchSettings.shared
+        if stretches.enabled {
+            post(id: breakID, title: "Time for a break",
+                 body: "You've been sitting for \(minutes) min. \(ideas.randomElement()!) "
+                     + "Or click to start a \(stretches.totalMinutes)-min stretch routine.",
+                 category: "BREAK_STRETCH")
+        } else {
+            post(id: breakID, title: "Time for a break",
+                 body: "You've been sitting for \(minutes) min. \(ideas.randomElement()!) A couple of minutes is enough.",
+                 category: "BREAK")
+        }
     }
 
     func clearBreakReminder() {
@@ -105,6 +117,10 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
             DispatchQueue.main.async { self.onSnooze?() }
         } else if response.actionIdentifier == "SNOOZE_BREAK" {
             DispatchQueue.main.async { self.onBreakSnooze?() }
+        } else if response.actionIdentifier == "START_STRETCH"
+                    || (response.actionIdentifier == UNNotificationDefaultActionIdentifier
+                        && response.notification.request.content.categoryIdentifier == "BREAK_STRETCH") {
+            DispatchQueue.main.async { self.onStartStretches?() }
         }
         completionHandler()
     }
