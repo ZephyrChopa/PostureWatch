@@ -333,14 +333,26 @@ final class Coach {
         }
     }
 
+    /// Leaning back into the backrest moves you away from the camera (your face gets smaller) and lowers your
+    /// head and shoulders in the frame. That's a fine resting position, not slumping, so the two height checks
+    /// allow extra drop in proportion to how far you moved back. Sliding down in the chair barely changes the
+    /// distance to the camera, so it still counts as slumping.
+    static func reclineAllowance(faceSize: Double, baseline: Double) -> Double {
+        guard baseline > 0 else { return 0 }
+        let shrink = 1 - faceSize / baseline - 0.05   // ignore normal jitter in face size
+        return min(max(shrink, 0) * 0.6, 0.2)          // frame heights of extra drop allowed
+    }
+
     func computeMetrics(_ s: PoseSample, _ b: Baseline) -> [Metric] {
         let k = sensitivity.factor
         func pct(_ v: Double) -> String { String(format: "%.0f%%", v * 100) }
         var m: [Metric] = []
+        let recline = s.face.flatMap { f in b.face.map { Self.reclineAllowance(faceSize: f.size, baseline: $0.size) } } ?? 0
+        let reclineNote = recline > 0.005 ? " · leaning back, \(pct(recline)) extra allowed" : ""
         if let f = s.face, let bf = b.face {
             m.append(Metric(name: "Head height",
-                            detail: "face at \(pct(f.y)) of frame height · good: \(pct(bf.y))",
-                            ratio: (bf.y - f.y) / (0.07 * k), issue: .slumping))
+                            detail: "face at \(pct(f.y)) of frame height · good: \(pct(bf.y))" + reclineNote,
+                            ratio: (bf.y - f.y - recline) / (0.07 * k), issue: .slumping))
             let grow = f.size / bf.size - 1
             m.append(Metric(name: "Distance to screen",
                             detail: String(format: "face %.0f%% %@ than calibrated", abs(grow) * 100, grow >= 0 ? "bigger" : "smaller"),
@@ -360,8 +372,8 @@ final class Coach {
                             detail: String(format: "%.2f face-widths · good: %.2f", sh.headHeight, bs.headHeight),
                             ratio: drop / (0.18 * k), issue: .headForward))
             m.append(Metric(name: "Shoulder height",
-                            detail: "at \(pct(sh.y)) of frame height · good: \(pct(bs.y))",
-                            ratio: (bs.y - sh.y) / (0.07 * k), issue: .slumping))
+                            detail: "at \(pct(sh.y)) of frame height · good: \(pct(bs.y))" + reclineNote,
+                            ratio: (bs.y - sh.y - recline) / (0.07 * k), issue: .slumping))
             m.append(Metric(name: "Shoulders level",
                             detail: String(format: "%+.0f° vs calibrated", sh.tilt - bs.tilt),
                             ratio: abs(sh.tilt - bs.tilt) / (7 * k), issue: .shouldersUneven))

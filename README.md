@@ -9,7 +9,7 @@ Everything runs **on your Mac**. No frames are stored, uploaded or sent anywhere
 
 - **Calibrates to you** — sit up straight once, and PostureWatch measures everything relative to that.
 - **Neck and shoulder tracking**
-  - Head dropping / slumping down in your chair
+  - Head dropping / slumping down in your chair (leaning back into the backrest is allowed — it tells a relaxed recline apart from sliding down by how much further from the camera you are)
   - Leaning toward the screen
   - Neck bent down (looking at your phone) or tilted to the side
   - Forward head / shrugging (head-to-shoulder distance)
@@ -35,7 +35,7 @@ Everything runs **on your Mac**. No frames are stored, uploaded or sent anywhere
 
 Slouched: (1) head pushed forward and down, (2) shoulders rounded and shrugged, (3) back off the backrest with the spine curled into a C, (4) looking down and leaning in toward the screen.
 
-Don't force a stiff, perfect posture all day — upright but relaxed is the goal, and leaning back slightly into the backrest is fine. Moving often matters more than holding any single position, which is why PostureWatch also reminds you to take breaks. (This is general information, not medical advice.)
+Don't force a stiff, perfect posture all day — upright but relaxed is the goal. Reclining into the backrest (head on the headrest) is a good position for reading when you're not typing; just recline from the hips instead of sliding forward on the seat. Moving often matters more than holding any single position, which is why PostureWatch also reminds you to take breaks. (This is general information, not medical advice.)
 
 ## How it works
 
