@@ -46,11 +46,11 @@ enum StretchCatalog {
             "Draw your shoulder blades together and lift your chest.",
             "Keep your chin level and breathe slowly.",
         ]),
-        Stretch(id: "upper-back", name: "Upper back stretch", area: "Upper back", symbol: "figure.pilates", steps: [
-            "Clasp your hands in front of you at shoulder height.",
-            "Push your hands away and round your upper back.",
-            "Let your head drop gently between your arms.",
-            "Feel the stretch between your shoulder blades.",
+        Stretch(id: "upper-back", name: "Upper back stretch", area: "Upper back", symbol: "figure.rower", steps: [
+            "Stretch both arms straight out in front of you at shoulder height and interlace your fingers.",
+            "Reach your hands forward, as if hugging a big ball, so your shoulder blades spread apart and your upper back rounds like a C.",
+            "Tuck your chin and look down at your lap.",
+            "You should feel it between your shoulder blades. It's the opposite of the chest opener.",
         ]),
         Stretch(id: "wrists", name: "Wrist & forearm stretch", area: "Wrists", symbol: "hand.raised", sided: true, steps: [
             "Hold your arm straight out in front of you, palm up.",
