@@ -21,6 +21,9 @@ final class DashboardState: ObservableObject {
     @Published var breakEvery: TimeInterval = 45 * 60
     @Published var stretchesEnabled = true
     @Published var stretchMinutes = 5
+    @Published var postureSound: SoundChoice = ReminderKind.posture.defaultChoice
+    @Published var breakSound: SoundChoice = ReminderKind.breakTime.defaultChoice
+    @Published var breakBanner = true
     @Published var notificationsAllowed = true
     @Published var cameraReady = false
     @Published var cameras: [CameraOption] = []
@@ -41,6 +44,10 @@ struct DashboardActions {
     var stopAlarm: () -> Void
     var startStretches: () -> Void
     var setStretchesEnabled: (Bool) -> Void
+    var setSound: (ReminderKind, SoundChoice) -> Void
+    var chooseSoundFile: (ReminderKind) -> Void
+    var setBreakBanner: (Bool) -> Void
+    var previewBreak: () -> Void
     var openNotificationSettings: () -> Void
 }
 
@@ -466,6 +473,15 @@ struct DashboardView: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
+            Text("Reminder sounds").font(.callout)
+            soundPicker(.posture, label: "Posture")
+            soundPicker(.breakTime, label: "Break")
+            Toggle("Show break reminders as a banner that stays on screen", isOn: Binding(
+                get: { state.breakBanner },
+                set: actions.setBreakBanner
+            ))
+            Button("Preview break reminder", action: actions.previewBreak)
+            Divider()
             Toggle("Offer a stretch routine with breaks", isOn: Binding(
                 get: { state.stretchesEnabled },
                 set: actions.setStretchesEnabled
@@ -481,6 +497,25 @@ struct DashboardView: View {
             }
             Text("Timers, alarm sound and which stretches to include are in the menu bar icon.")
                 .font(.caption2).foregroundStyle(.secondary)
+        }
+    }
+}
+
+extension DashboardView {
+    fileprivate func soundPicker(_ kind: ReminderKind, label: String) -> some View {
+        let current = kind == .posture ? state.postureSound : state.breakSound
+        var options = SoundChoice.builtIn
+        if case .file = current { options.append(current) }
+        return HStack(spacing: 6) {
+            Picker(label, selection: Binding(get: { current }, set: { actions.setSound(kind, $0) })) {
+                ForEach(options, id: \.self) { Text($0.title).tag($0) }
+            }
+            Button { Sounds.play(current) } label: { Image(systemName: "speaker.wave.2") }
+                .help("Play")
+                .accessibilityLabel("Play \(label.lowercased()) sound")
+            Button { actions.chooseSoundFile(kind) } label: { Image(systemName: "folder") }
+                .help("Choose an audio file…")
+                .accessibilityLabel("Choose audio file for \(label.lowercased()) sound")
         }
     }
 }

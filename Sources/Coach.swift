@@ -164,6 +164,9 @@ final class Coach {
         return Date().timeIntervalSince(s)
     }
 
+    /// A break reminder went out and they haven't taken the break yet.
+    var breakDue: Bool { lastBreakNudge != nil && sittingFor != nil }
+
     /// Finishing the stretch routine counts as a break, however long it took.
     func breakTaken(reason: String) {
         if lastBreakNudge != nil { notifier.clearBreakReminder() }

@@ -52,6 +52,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var dashboard: DashboardWindowController?
     private var stretchWindow: StretchWindowController?
     private let stretches = StretchSettings.shared
+    private let banner = BreakBannerController()
+    private var iconShowsBreak = false
     private var ticker: Timer?
     private var frameTimes: [Date] = []
     private var stats = (frames: 0, faces: 0, shoulders: 0, since: Date())
@@ -72,6 +74,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         notifier.onSnooze = { [weak self] in self?.coach.pause(for: 15 * 60) }
         notifier.onBreakSnooze = { [weak self] in self?.coach.snoozeBreak(for: 10 * 60) }
         notifier.onStartStretches = { [weak self] in self?.startStretches() }
+        notifier.onShowBreakBanner = { [weak self] minutes, tip in self?.showBreakBanner(minutes: minutes, tip: tip) }
+        notifier.onHideBreakBanner = { [weak self] in self?.banner.hide() }
+        banner.onStretch = { [weak self] in self?.startStretches() }
+        banner.onSnooze = { [weak self] in self?.coach.snoozeBreak(for: 10 * 60) }
 
         coach.onStatusChange = { [weak self] in self?.statusChanged($0) }
         coach.onUpdate = { [weak self] in self?.refreshDashboard() }
@@ -83,7 +89,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         observeScreenLock()
 
-        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.coach.tick() }
+        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            self.coach.tick()
+            if self.coach.breakDue != self.iconShowsBreak { self.updateIcon(self.coach.status) }
+        }
         RunLoop.main.add(timer, forMode: .common)
         ticker = timer
 
@@ -173,7 +183,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: Stretches
 
+    private func showBreakBanner(minutes: Int, tip: String) {
+        banner.show(minutes: minutes, tip: tip, stretchMinutes: stretches.enabled ? stretches.totalMinutes : nil)
+    }
+
     private func startStretches() {
+        banner.hide()
         if let w = stretchWindow {
             w.window?.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
@@ -208,6 +223,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 stopAlarm: { [weak self] in self?.alarm.stop(); self?.refreshDashboard() },
                 startStretches: { [weak self] in self?.startStretches() },
                 setStretchesEnabled: { [weak self] in self?.stretches.enabled = $0; self?.refreshDashboard() },
+                setSound: { [weak self] kind, choice in
+                    Sounds.set(choice, for: kind)
+                    Sounds.play(choice)
+                    self?.refreshDashboard()
+                },
+                chooseSoundFile: { [weak self] kind in Sounds.chooseFile(for: kind); self?.refreshDashboard() },
+                setBreakBanner: { [weak self] in Notifier.breakBanner = $0; self?.refreshDashboard() },
+                previewBreak: { [weak self] in self?.previewBreakReminder() },
                 openNotificationSettings: {
                     let id = Bundle.main.bundleIdentifier ?? ""
                     if let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=\(id)") {
@@ -248,6 +271,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         state.breakEvery = coach.breakEvery
         state.stretchesEnabled = stretches.enabled
         state.stretchMinutes = stretches.totalMinutes
+        state.postureSound = Sounds.choice(for: .posture)
+        state.breakSound = Sounds.choice(for: .breakTime)
+        state.breakBanner = Notifier.breakBanner
         state.notificationsAllowed = notifier.authorized
         state.cameraReady = coach.cameraReady
     }
@@ -309,6 +335,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .locked: symbol = "lock"
         case .stretching: symbol = "figure.cooldown"
         case .absent: symbol = "moon.zzz"
+        case .good where coach.breakDue: symbol = "figure.walk"; color = .systemTeal
         case .good: symbol = "figure.stand"
         case .bad(_, let alerting): symbol = "figure.fall"; color = alerting ? .systemRed : .systemOrange
         }
@@ -322,7 +349,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         button.image = image
         button.title = image == nil ? "PW" : ""
-        button.toolTip = statusText(status)
+        button.toolTip = statusText(status) + (coach.breakDue ? " · time for a break" : "")
+        iconShowsBreak = coach.breakDue
     }
 
     private func statusText(_ status: CoachStatus) -> String {
@@ -353,7 +381,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         if let sat = coach.sittingFor {
             var line = "Sitting for \(Int(sat / 60)) min"
-            if coach.breakEvery > 0 { line += " · break at \(Int(coach.breakEvery / 60)) min" }
+            if coach.breakDue { line += " · time for a break!" }
+            else if coach.breakEvery > 0 { line += " · break at \(Int(coach.breakEvery / 60)) min" }
             menu.add(line, enabled: false)
         }
         menu.addItem(.separator())
@@ -400,13 +429,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             alarmMenu.add(title, checked: coach.alarmAfter == secs) { [weak self] in self?.coach.alarmAfter = secs }
         }
 
-        let breaks = menu.submenu("Break Reminder Every")
+        let breaks = menu.submenu("Break Reminders")
+        breaks.add("Remind Me Every:", enabled: false)
         let breakOptions: [(TimeInterval, String)] = [
             (1800, "30 minutes"), (2700, "45 minutes"), (3600, "1 hour"), (5400, "90 minutes"), (-1, "Off"),
         ]
         for (secs, title) in breakOptions {
-            breaks.add(title, checked: coach.breakEvery == secs) { [weak self] in self?.coach.breakEvery = secs }
+            breaks.add("   " + title, checked: coach.breakEvery == secs) { [weak self] in self?.coach.breakEvery = secs }
         }
+        breaks.addItem(.separator())
+        breaks.add("Show as Banner (Stays on Screen)", checked: Notifier.breakBanner) {
+            Notifier.breakBanner.toggle()
+        }
+        breaks.add("Preview Break Reminder") { [weak self] in self?.previewBreakReminder() }
 
         let stretchMenu = menu.submenu("Stretch Routine")
         stretchMenu.add("Offer Stretches", checked: stretches.enabled) { [weak self] in
@@ -436,7 +471,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
 
-        let sound = menu.submenu("Alarm Sound")
+        let sounds = menu.submenu("Sounds")
+        for kind in ReminderKind.allCases {
+            let sub = sounds.submenu(kind.title)
+            let current = Sounds.choice(for: kind)
+            var options = SoundChoice.builtIn
+            if case .file = current { options.append(current) }
+            for option in options {
+                sub.add(option.title, checked: option == current) {
+                    Sounds.set(option, for: kind)
+                    Sounds.play(option)
+                }
+            }
+            sub.addItem(.separator())
+            sub.add("Choose Audio File…") { Sounds.chooseFile(for: kind) }
+        }
+        let sound = sounds.submenu("Alarm If Ignored")
         sound.add("Chime + voice reminder", checked: alarm.customURL == nil) { [weak self] in self?.alarm.customURL = nil }
         if let url = alarm.customURL {
             sound.add(url.lastPathComponent, checked: true) {}
@@ -458,6 +508,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 .appendingPathComponent("Library/Logs/PostureWatch.log"))
         }
         menu.add("Quit PostureWatch") { NSApp.terminate(nil) }
+    }
+
+    /// Shows the break reminder exactly as it would appear, without touching the break timer.
+    private func previewBreakReminder() {
+        let mins = Int((coach.sittingFor ?? coach.breakEvery) / 60)
+        notifier.breakReminder(minutes: max(mins, 1))
     }
 
     private func chooseAlarmFile() {
