@@ -26,6 +26,7 @@ final class DashboardState: ObservableObject {
     @Published var breakBanner = true
     @Published var notificationsAllowed = true
     @Published var cameraReady = false
+    @Published var cameraStalled = false
     @Published var cameras: [CameraOption] = []
     @Published var cameraID: String?
 }
@@ -254,6 +255,7 @@ struct DashboardView: View {
     // MARK: Video overlays
 
     private var statusInfo: (String, String, Color) {
+        if state.cameraStalled { return ("video.slash", "Camera not responding — reconnecting…", .orange) }
         switch state.status {
         case .starting: return ("hourglass", "Starting camera…", .gray)
         case .cameraError(let m): return ("video.slash", m, .orange)
@@ -427,6 +429,11 @@ struct DashboardView: View {
     private var detectionSection: some View {
         let a = state.analysis
         return Card(title: "What the camera sees") {
+            if state.cameraStalled {
+                Row(icon: "video.slash", text: "Camera not responding — reconnecting…", color: .orange)
+                Text("This can happen after sleep. PostureWatch keeps retrying; if it doesn't come back, unplug and replug the camera.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Row(icon: "speedometer", text: String(format: "Analysing %.1f frames/s", state.fps))
             Row(icon: a.faces > 0 ? "face.smiling" : "face.dashed",
                 text: a.faces > 0 ? "Face detected" : "No face detected",

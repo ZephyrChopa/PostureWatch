@@ -88,6 +88,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         observeScreenLock()
+        camera.onStallChange = { [weak self] stalled in
+            guard let self else { return }
+            Log.write(stalled ? "Camera not delivering frames" : "Camera delivering frames again")
+            self.updateIcon(self.coach.status)
+            self.refreshDashboard()
+        }
+        camera.onReconnect = { [weak self] in self?.refreshCameras() }
 
         let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
             guard let self else { return }
@@ -276,6 +283,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         state.breakBanner = Notifier.breakBanner
         state.notificationsAllowed = notifier.authorized
         state.cameraReady = coach.cameraReady
+        state.cameraStalled = camera.isStalled && coach.cameraReady
     }
 
     private func refreshCameras() {
@@ -328,6 +336,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let symbol: String
         var color: NSColor?
         switch status {
+        case _ where camera.isStalled && coach.cameraReady:
+            symbol = "video.slash"; color = .systemOrange
         case .starting: symbol = "hourglass"
         case .cameraError: symbol = "video.slash"; color = .systemOrange
         case .uncalibrated, .calibrating: symbol = "scope"
@@ -349,7 +359,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         button.image = image
         button.title = image == nil ? "PW" : ""
-        button.toolTip = statusText(status) + (coach.breakDue ? " · time for a break" : "")
+        button.toolTip = (camera.isStalled ? "Camera not responding — reconnecting… · " : "")
+            + statusText(status) + (coach.breakDue ? " · time for a break" : "")
         iconShowsBreak = coach.breakDue
     }
 
@@ -375,6 +386,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         let status = coach.status
+        if camera.isStalled && coach.cameraReady {
+            menu.add("⚠️ Camera not responding — reconnecting…", enabled: false)
+        }
         menu.add(statusText(status), enabled: false)
         if case .bad(let issues, _) = status {
             for issue in issues { menu.add("   • \(issue.rawValue)", enabled: false) }
